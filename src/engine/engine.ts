@@ -209,9 +209,14 @@ export class Engine {
 
   onAccountUpdate(pubkey: string, data: Uint8Array, slot: number, source: string): void {
     // onchain reference accounts (may belong to several pools)
+    // Same slot discipline as pool accounts: a lagging reconcile read must not
+    // overwrite (and re-stamp as fresh) a newer value the stream delivered.
     for (const p of this.pools) {
       const ref = p.onchainRefs.get(pubkey);
-      if (ref) ref.update(data, Date.now());
+      if (!ref) continue;
+      if (slot < (p.accountSlots.get(pubkey) ?? 0)) continue;
+      p.accountSlots.set(pubkey, slot);
+      ref.update(data, Date.now());
     }
     const entry = this.byAccount.get(pubkey);
     if (!entry) return;
